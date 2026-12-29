@@ -13,13 +13,16 @@
 # limitations under the License.
 
 import os
-import sys
 
 from platformio.public import PlatformBase
 
-IS_WINDOWS = sys.platform.startswith("win")
-
 class OpenhwPlatform(PlatformBase):
+
+    def configure_default_packages(self, variables, targets):
+        if variables.get("upload_protocol") == "renode":
+            self.packages["tool-renode"]["type"] = "uploader"
+
+        return super().configure_default_packages(variables, targets)
 
     def get_boards(self, id_=None):
         result = super().get_boards(id_)
@@ -78,17 +81,21 @@ class OpenhwPlatform(PlatformBase):
                 }
 
             elif tool == "renode":
+                renode_script = os.path.join(
+                    self.get_dir(), "misc", "renode", "openhw_cv32e40p.resc")
                 debug["tools"][tool] = {
                     "server": {
                         "package": "tool-renode",
+                        "executable": "bin/renode",
                         "arguments": [
+                            "--plain",
                             "--disable-xwt",
-                            "-e", "include @%s" % os.path.join(
-                                self.get_dir(), "misc", "renode", "openhw_cv32e40p.resc"),
+                            "-P", "-1",
+                            # Renode needs a backslash before a space in a path
+                            "-e", "include @%s" % renode_script.replace(" ", "\\ "),
                             "-e", "machine StartGdbServer 3333 True"
                         ],
-                        "ready_pattern": "GDB server with all CPUs started on port",
-                        "executable": ("bin/Renode.exe" if IS_WINDOWS else "renode")
+                        "ready_pattern": "GDB server with all CPUs started on port"
                     }
                 }
 

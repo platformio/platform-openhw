@@ -69,7 +69,7 @@
       "type": "debugger",
       "optional": true,
       "owner": "platformio",
-      "version": "^1"
+      "version": "~1.11701.2"
     }
   }
 }

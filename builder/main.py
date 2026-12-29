@@ -183,40 +183,54 @@ debug_tools = board_config.get("debug.tools", {})
 upload_actions = []
 upload_target = target_elf
 
-if upload_protocol in debug_tools:
-    if upload_protocol == "renode":
-        uploader = "renode"
-        uploader_flags = [arg for arg in debug_tools.get(upload_protocol).get(
-            "server").get("arguments", []) if arg != "--disable-xwt"]
-        uploader_flags.extend([
-            "-e", "sysbus LoadELF @$SOURCE",
-            "-e", "start"
-        ])
-    else:
-        uploader = "openocd"
-        uploader_flags = [
-            "-c",
-            "debug_level %d" % (2 if int(ARGUMENTS.get("PIOVERBOSE", 0)) else 1),
-            "-s",
-            platform.get_package_dir("tool-openocd-riscv-pulp") or "",
-        ]
-        uploader_flags.extend(
-            debug_tools.get(upload_protocol).get("server").get("arguments", [])
-        )
-        uploader_flags.extend(
-            [
-                "-c",
-                "load_image {$SOURCE} %s"
-                % board_config.get("upload").get("image_offset", ""),
-                "-c",
-                "reset run",
-                "-c",
-                "shutdown",
-            ]
-        )
+if upload_protocol == "renode":
+    if upload_protocol not in debug_tools:
+        sys.stderr.write(
+            "Error: Renode is not configured for the board `%s`\n" % env.subst("$BOARD"))
+        env.Exit(1)
+
+    def _renode_elf_path(env, source):
+        # Renode needs a backslash before a space in a path
+        return source[0].get_abspath().replace(" ", "\\ ")
 
     env.Replace(
-        UPLOADER=uploader,
+        __renode_elf_path=_renode_elf_path,
+        UPLOADER="renode",
+        # the same arguments as for debugging, without the GDB server at the end
+        UPLOADERFLAGS=debug_tools.get(upload_protocol).get(
+            "server").get("arguments", [])[:-2],
+        UPLOADCMD='$UPLOADER $UPLOADERFLAGS '
+        '-e "sysbus LoadELF @${__renode_elf_path(__env__, SOURCES)}" -e start'
+    )
+    upload_actions = [
+        env.VerboseAction(
+            "$UPLOADCMD", "Running $SOURCE in Renode (press Ctrl+C to stop)")
+    ]
+
+elif upload_protocol in debug_tools:
+    uploader_flags = [
+        "-c",
+        "debug_level %d" % (2 if int(ARGUMENTS.get("PIOVERBOSE", 0)) else 1),
+        "-s",
+        platform.get_package_dir("tool-openocd-riscv-pulp") or "",
+    ]
+    uploader_flags.extend(
+        debug_tools.get(upload_protocol).get("server").get("arguments", [])
+    )
+    uploader_flags.extend(
+        [
+            "-c",
+            "load_image {$SOURCE} %s"
+            % board_config.get("upload").get("image_offset", ""),
+            "-c",
+            "reset run",
+            "-c",
+            "shutdown",
+        ]
+    )
+
+    env.Replace(
+        UPLOADER="openocd",
         UPLOADERFLAGS=uploader_flags,
         UPLOADCMD="$UPLOADER $UPLOADERFLAGS",
     )

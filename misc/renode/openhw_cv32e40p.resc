@@ -1,13 +1,26 @@
-:name: CORE-V
-:description: Initialization script for OpenHW platform.
+:name: OpenHW CV32E40P
+:description: Prints the serial port and the standard output in the terminal.
 
-$name?="OpenHW Core-V"
+$name?="openhw_cv32e40p"
 
 using sysbus
 mach create $name
 machine LoadPlatformDescription @platforms/cpus/core-v-mcu.repl
 
-showAnalyzer uart
-showAnalyzer stdout
+# Fewer start messages. Do not set the level for everything: PlatformIO waits for the
+# message "GDB server with all CPUs started" before it starts to debug
+logLevel 2 sysbus
+logLevel 2 sysbus.cpu
 
 cpu PerformanceInMips 320
+
+# The model has no event generator. Firmware sets it at start
+sysbus SilenceRange <0x1A106000 0x1000>
+
+logLevel 1 sysbus.uart
+showAnalyzer "serial" sysbus.uart Antmicro.Renode.Analyzers.LoggingUartAnalyzer
+serial TimestampFormat Virtual
+
+logLevel 1 sysbus.stdout
+showAnalyzer "console" sysbus.stdout Antmicro.Renode.Analyzers.LoggingUartAnalyzer
+console TimestampFormat Virtual
